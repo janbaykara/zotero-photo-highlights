@@ -22,10 +22,13 @@ export class MenuManager extends ManagerTool {
     options: MenuitemOptions,
     insertPosition: "before" | "after" = "after",
     anchorElement?: XUL.Element,
+    targetDocument?: Document,
   ) {
     let popup: XUL.MenuPopup | null;
     if (typeof menuPopup === "string") {
-      popup = this.getGlobal("document").querySelector(MenuSelector[menuPopup]);
+      popup = (targetDocument ?? this.getGlobal("document")).querySelector(
+        MenuSelector[menuPopup],
+      );
     } else {
       popup = menuPopup;
     }
@@ -38,12 +41,14 @@ export class MenuManager extends ManagerTool {
         tag: menuitemOption.tag,
         id: menuitemOption.id,
         namespace: "xul",
+        // Zotero 11 treats any value of a boolean XUL attribute, "false"
+        // included, as true, so only write the ones that are set.
         attributes: {
           label: menuitemOption.label || "",
-          hidden: Boolean(menuitemOption.hidden),
-          disabled: Boolean(menuitemOption.disabled),
+          hidden: menuitemOption.hidden ? "true" : undefined,
+          disabled: menuitemOption.disabled ? "true" : undefined,
           class: menuitemOption.class || "",
-          oncommand: menuitemOption.oncommand || "",
+          oncommand: menuitemOption.oncommand || undefined,
         },
         classList: menuitemOption.classList,
         styles: menuitemOption.styles || {},
@@ -58,6 +63,8 @@ export class MenuManager extends ManagerTool {
             elementOption.attributes!.class += " menuitem-iconic";
           }
         }
+        // Zotero 11 menu icons are <html:img> and read --menuitem-icon;
+        // native macOS menus and Zotero 7–10 still read list-style-image.
         elementOption.styles!["list-style-image" as any] =
           `url("${menuitemOption.icon}")`;
       }
@@ -69,13 +76,21 @@ export class MenuManager extends ManagerTool {
       }
       if (menuitemOption.tag === "menuitem") {
         elementOption.attributes!.type = menuitemOption.type || "";
-        elementOption.attributes!.checked = menuitemOption.checked || false;
+        elementOption.attributes!.checked = menuitemOption.checked
+          ? "true"
+          : undefined;
       }
       const menuItem = this.ui.createElement(
         doc,
         menuitemOption.tag,
         elementOption,
       ) as XUL.MenuItem | XUL.Menu | XUL.MenuSeparator;
+      if (menuitemOption.icon) {
+        (menuItem as unknown as HTMLElement).style.setProperty(
+          "--menuitem-icon",
+          `url("${menuitemOption.icon}")`,
+        );
+      }
       if (menuitemOption.isHidden || menuitemOption.getVisibility) {
         popup?.addEventListener("popupshowing", async (ev: Event) => {
           let hidden: boolean | undefined;
@@ -126,7 +141,9 @@ export class MenuManager extends ManagerTool {
       if (menuitemOption.tag === "menu") {
         const subPopup = this.ui.createElement(doc, "menupopup", {
           id: menuitemOption.popupId,
-          attributes: { onpopupshowing: menuitemOption.onpopupshowing || "" },
+          attributes: {
+            onpopupshowing: menuitemOption.onpopupshowing || undefined,
+          },
         });
         const children =
           menuitemOption.children || menuitemOption.subElementOptions || [];
@@ -152,8 +169,10 @@ export class MenuManager extends ManagerTool {
     }
   }
 
-  unregister(menuId: string) {
-    this.getGlobal("document").querySelector(`#${menuId}`)?.remove();
+  unregister(menuId: string, targetDocument?: Document) {
+    (targetDocument ?? this.getGlobal("document"))
+      .querySelector(`#${menuId}`)
+      ?.remove();
   }
 
   unregisterAll(): void {

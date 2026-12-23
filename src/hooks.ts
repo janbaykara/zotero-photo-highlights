@@ -1,8 +1,7 @@
 import { getString, initLocale } from "./utils/locale";
 import { getCSSUrl } from "./utils/css";
 import { configureWorkspacePackages } from "./utils/configurePackages";
-import { createZToolkit } from "./utils/ztoolkit";
-import { registerPhotoMenus } from "./modules/photoMenus";
+import { registerPhotoMenus, unregisterPhotoMenus } from "./modules/photoMenus";
 
 async function onStartup(rootURI: string) {
   await Promise.all([
@@ -69,8 +68,6 @@ function registerStyleSheet(win: _ZoteroTypes.MainWindow) {
 }
 
 async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
-  addon.data.ztoolkit = createZToolkit();
-
   try {
     registerStyleSheet(win);
   } catch (error) {
@@ -86,20 +83,27 @@ async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
   }
 
   try {
-    registerPhotoMenus();
+    registerPhotoMenus(win);
   } catch (error) {
     ztoolkit.log("Error registering menus:", error);
   }
 }
 
-async function onMainWindowUnload(
-  _win: _ZoteroTypes.MainWindow,
-): Promise<void> {
-  ztoolkit.unregisterAll();
-  addon.data.dialog?.window?.close();
+// Zotero 11 can have several main windows; closing one must leave the others.
+async function onMainWindowUnload(win: _ZoteroTypes.MainWindow): Promise<void> {
+  unregisterPhotoMenus(win);
+  if (!Zotero.getMainWindows().some((other) => other !== win)) {
+    addon.data.dialog?.window?.close();
+  }
 }
 
 function onShutdown(): void {
+  for (const win of Zotero.getMainWindows()) {
+    unregisterPhotoMenus(win);
+    win.document
+      .querySelectorAll('link[data-plugin-stylesheet="true"]')
+      .forEach((link) => link.remove());
+  }
   ztoolkit.unregisterAll();
   addon.data.dialog?.window?.close();
   addon.data.alive = false;
@@ -116,26 +120,10 @@ async function onNotify(
   ztoolkit.log("onNotify", event, type, ids, extraData);
 }
 
-async function onPrefsEvent(type: string, data: { [key: string]: any }) {
-  switch (type) {
-    case "load": {
-      addon.data.prefs = {
-        window: data.window,
-        columns: [],
-        rows: [],
-      };
-      break;
-    }
-    default:
-      return;
-  }
-}
-
 export default {
   onStartup,
   onShutdown,
   onMainWindowLoad,
   onMainWindowUnload,
   onNotify,
-  onPrefsEvent,
 };

@@ -24,7 +24,7 @@ Open the wizard from an item’s context menu or from Tools → Create highlight
 
 ## Development
 
-Requirements: Zotero 7 or later, Node 22, and pnpm 10 for development.
+Requirements: Zotero 7 through 11, Node 22, and pnpm 10 for development.
 
 ```bash
 pnpm install
